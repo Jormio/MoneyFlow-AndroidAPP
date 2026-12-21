@@ -1744,6 +1744,10 @@ function _renderLvPage(){
   const totD=txs.filter(t=>t.type==='debit').reduce((s,t)=>s+t.amount,0);
   const totC=txs.filter(t=>t.type==='credit').reduce((s,t)=>s+t.amount,0);
   const nRap=txs.filter(t=>!t.reconciled&&!t.cleared).length;
+  // Solde pointé : solde initial + opérations rapprochées (R) ou équilibrées (✓), jusqu'à la fin de la période
+  const soldePointe=S.transactions
+    .filter(t=>t.accountId===ac.id&&(t.reconciled||t.cleared)&&(!period.to||t.date<=period.to))
+    .reduce((s,t)=>s+(t.type==='credit'?t.amount:-t.amount),ac.soldeInitial||0);
   const todayStr=new Date().toISOString().split('T')[0];
   const arr=(col)=>lvSortCol===col?(lvSortAsc?'↑':'↓'):'';
   const c=document.getElementById('lv-content');
@@ -1798,9 +1802,7 @@ function _renderLvPage(){
         ${_lvPeriods.length>1?`<span style="font-size:11px;color:var(--ac);font-weight:600;margin-left:6px">${_lvPeriods[lvPage]?.label||''}</span>`:''}
       </div>
       <div style="flex:1"></div>
-      <div class="sc lv-stat-hide" style="padding:6px 12px"><div class="sl">Solde de d\u00e9part</div><div style="font-size:13px;font-weight:700;color:${soldeDeb>=0?'var(--gn)':'var(--rd)'}">${fmt(soldeDeb)}</div></div>
-      <div class="sc lv-stat-hide" style="padding:6px 12px"><div class="sl">D\u00e9bits</div><div style="font-size:13px;font-weight:700;color:var(--rd)">${fmt(totD)}</div></div>
-      <div class="sc lv-stat-hide" style="padding:6px 12px"><div class="sl">Cr\u00e9dits</div><div style="font-size:13px;font-weight:700;color:var(--gn)">${fmt(totC)}</div></div>
+      <div class="sc" style="padding:6px 12px"><div class="sl">Solde point\u00e9</div><div style="font-size:13px;font-weight:700;color:${soldePointe>=-0.005?'var(--gn)':'var(--rd)'}">${fmt(soldePointe)}</div></div>
       <div class="sc" style="padding:6px 12px"><div class="sl">Solde final</div><div style="font-size:13px;font-weight:700;color:${soldeFin>=0?'var(--gn)':'var(--rd)'}">${fmt(soldeFin)}</div></div>
       ${nRap?`<div class="sc lv-stat-hide" style="padding:6px 12px;border-color:var(--am)"><div class="sl">Non équilibrés</div><div style="font-size:13px;font-weight:700;color:var(--am)">${nRap}</div></div>`:''}
     </div>
@@ -1981,10 +1983,6 @@ function onTxLblInput(){
       },50);
       filled=true;
     }
-  }
-  if(mem.note){
-    const noteEl=document.getElementById('tx-note');
-    if(noteEl&&!noteEl.value){noteEl.value=mem.note;filled=true;}
   }
   if(hint)hint.style.display=filled?'':'none';
 }
@@ -2267,7 +2265,7 @@ function saveEch(integrate=false){
                 S.transactions.push({id:uid(),date:iso,accountId:ech.accountId,label:ech.name,amount:ovrAmt2,type:'debit',category:'Virement',subcategory:'',tiers:getAcc(ech.accountIdDest)?.name||'',ref:'',note:ech.note||'',reconciled:false,echeanceId:ech.id,echeanceDate:iso,transferId:tId});
                 S.transactions.push({id:uid(),date:iso,accountId:ech.accountIdDest,label:'Virement depuis '+getAcc(ech.accountId)?.name,amount:ovrAmt2,type:'credit',category:'Virement',subcategory:'',tiers:getAcc(ech.accountId)?.name||'',ref:'',note:ech.note||'',reconciled:false,echeanceId:ech.id,echeanceDate:iso,transferId:tId});
               } else {
-                S.transactions.push({id:uid(),date:iso,accountId:accId,label:ech.name,amount:ovrAmt2,type:ech.type,category:ech.category,subcategory:ech.subcategory||'',tiers:ech.tiers||'',ref:'',note:(ech.note||'')+(ovrAmt2!==ech.amount?' [montant modifié]':''),reconciled:false,echeanceId:ech.id,echeanceDate:iso});
+                S.transactions.push({id:uid(),date:iso,accountId:accId,label:ech.name,amount:ovrAmt2,type:ech.type,category:ech.category,subcategory:ech.subcategory||'',tiers:ech.tiers||'',ref:'',note:ech.note||'',reconciled:false,echeanceId:ech.id,echeanceDate:iso});
               }
               intAdded++;
             }
@@ -2758,7 +2756,7 @@ function doGenEch(){
       S.transactions.push({id:uid(),date:dateStr,accountId:ech.accountIdDest,label:'Virement depuis '+getAcc(ech.accountId)?.name,amount:ovrAmt,type:'credit',category:'Virement',subcategory:'',tiers:getAcc(ech.accountId)?.name||'',ref:'',note:ech.note||'',reconciled:false,echeanceId:ech.id,echeanceDate:dateStr,transferId:tId});
     } else {
       const targetId=accId||ech.accountId;
-      S.transactions.push({id:uid(),date:dateStr,accountId:targetId,label:ech.name,amount:ovrAmt,type:ech.type,category:ech.category,subcategory:ech.subcategory||'',tiers:ech.tiers||'',ref:'',note:(ech.note||'')+(ovrAmt!==ech.amount?' [montant modifié]':''),reconciled:false,echeanceId:ech.id,echeanceDate:dateStr});
+      S.transactions.push({id:uid(),date:dateStr,accountId:targetId,label:ech.name,amount:ovrAmt,type:ech.type,category:ech.category,subcategory:ech.subcategory||'',tiers:ech.tiers||'',ref:'',note:ech.note||'',reconciled:false,echeanceId:ech.id,echeanceDate:dateStr});
     }
     added++;
   });
@@ -3163,7 +3161,7 @@ function recRestoreOne(i){
     r.status='approx';
     saveData();renderSidebar();
   }else if(r.status==='imported'){
-    S.transactions=S.transactions.filter(t=>!(t.note==='Import relevé'&&t.label===r.label&&Math.abs(t.amount-r.amount)<0.01));
+    S.transactions=S.transactions.filter(t=>!(t.importReleve&&t.label===r.label&&Math.abs(t.amount-r.amount)<0.01));
     r.status='new';
     saveData();renderSidebar();
   }
@@ -3343,14 +3341,14 @@ function impOne(i){
     const prev=S.transactions.find(x=>x.id===r.match.id);
     if(prev&&prev.cleared&&!prev.reconciled){prev.cleared=false;}
   }
-  S.transactions.push({id:uid(),date:r.date,accountId:accId,label:r.label,amount:r.amount,type:r.type,category:r.category||'',subcategory:'',tiers:r.tiers||'',ref:'',note:'Import relevé',cleared:true,reconciled:false});
+  S.transactions.push({id:uid(),date:r.date,accountId:accId,label:r.label,amount:r.amount,type:r.type,category:r.category||'',subcategory:'',tiers:r.tiers||'',ref:'',note:'',importReleve:true,cleared:true,reconciled:false});
   recData[i].status='imported';saveData();renderSidebar();showRecRes();toast('Opération importée et marquée ✓','success');
 }
 
 function impNewTx(){
   const accId=document.getElementById('rec-acc').value;if(!accId)return;
   const nw=recData.filter(r=>r.status==='new');
-  nw.forEach(r=>{S.transactions.push({id:uid(),date:r.date,accountId:accId,label:r.label,amount:r.amount,type:r.type,category:r.category||'',subcategory:'',tiers:'',ref:'',note:'Import relev\u00e9',cleared:true,reconciled:false});});
+  nw.forEach(r=>{S.transactions.push({id:uid(),date:r.date,accountId:accId,label:r.label,amount:r.amount,type:r.type,category:r.category||'',subcategory:'',tiers:'',ref:'',note:'',importReleve:true,cleared:true,reconciled:false});});
   saveData();renderSidebar();showRecRes();toast(nw.length+' import\u00e9es','success');
 }
 

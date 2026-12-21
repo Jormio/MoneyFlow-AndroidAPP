@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moneyflow-v52';
+const CACHE_NAME = 'moneyflow-v53';
 const SHELL_FILES = [
   './index.html',
   './manifest.json',
